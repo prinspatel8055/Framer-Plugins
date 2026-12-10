@@ -1963,6 +1963,7 @@ interface DropdownMenuState {
   title: string
   left: number
   top: number
+  width?: number
   items: NavMenuItem[]
 }
 
@@ -1992,10 +1993,12 @@ export function FramerPublishedPage({ page }: { page: RenderedPageData }) {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false)
   const [mobileLinks, setMobileLinks] = useState<NavMenuItem[]>([])
   const [desktopDropdown, setDesktopDropdown] = useState<DropdownMenuState | null>(null)
+  const [categoryDropdown, setCategoryDropdown] = useState<DropdownMenuState | null>(null)
 
   useEffect(() => {
     setMobileMenuOpen(false)
     setDesktopDropdown(null)
+    setCategoryDropdown(null)
   }, [page.routePath])
 
   useEffect(() => {
@@ -2587,6 +2590,130 @@ export function FramerPublishedPage({ page }: { page: RenderedPageData }) {
       cleanups.push(() => form.removeEventListener("submit", onSubmit))
     }
 
+    // 9. Activate Story / Category Filter DropDown menu buttons (e.g. "Skills Enhancement" -> sibling /.../stories pages)
+    const preferredOrder = [
+      "/healthcare/stories",
+      "/sports/stories",
+      "/skills-enhancement/stories",
+      "/research/stories",
+      "/academic-support/stories",
+      "/infrastructure/stories",
+      "/community-engagement/stories",
+    ]
+    const labelOverrides: Record<string, string> = {
+      "/healthcare/stories": "Healthcare",
+      "/sports/stories": "Sports",
+      "/skills-enhancement/stories": "Skill Enhancement",
+      "/research/stories": "Research",
+      "/academic-support/stories": "Academic Support",
+      "/infrastructure/stories": "Infrastructure",
+      "/community-engagement/stories": "Community Engagement",
+    }
+    const allStoryRoutes = Array.from(availableRoutes).filter(
+      (r) => r.endsWith("/stories") && r !== "/stories",
+    )
+    allStoryRoutes.sort((a, b) => {
+      const ia = preferredOrder.indexOf(a)
+      const ib = preferredOrder.indexOf(b)
+      if (ia >= 0 && ib >= 0) return ia - ib
+      if (ia >= 0) return -1
+      if (ib >= 0) return 1
+      return a.localeCompare(b)
+    })
+    const storyMenuItems: NavMenuItem[] = allStoryRoutes.map((route) => ({
+      label: labelOverrides[route] || buildRouteLabel(route.replace(/\\/stories$/, "")),
+      href: route,
+    }))
+
+    const ddButtons = Array.from(
+      root.querySelectorAll('[data-framer-name="DropDown menu"] [tabindex="0"], [data-framer-name="DropDown menu"]'),
+    ) as HTMLElement[]
+    // Filter out outer container when its interactive child [tabindex="0"] is already matched
+    const interactiveDdButtons = ddButtons.filter(
+      (el) => el.getAttribute("tabindex") === "0" || !el.querySelector('[tabindex="0"]'),
+    )
+
+    if (interactiveDdButtons.length > 0 && storyMenuItems.length > 0) {
+      const chevronSlots: HTMLElement[] = []
+
+      for (const ddBtn of interactiveDdButtons) {
+        ddBtn.style.cursor = "pointer"
+        ddBtn.setAttribute("role", "button")
+        ddBtn.setAttribute("aria-haspopup", "menu")
+        ddBtn.setAttribute("aria-expanded", "false")
+
+        // Inject crisp downward chevron icon into empty Framer vector slot (.framer-bj3oe7-container or display:contents)
+        const emptySlot = Array.from(ddBtn.querySelectorAll("div")).find(
+          (d) =>
+            !d.querySelector("svg") &&
+            !(d.textContent || "").trim() &&
+            d.children.length === 1 &&
+            d.firstElementChild?.getAttribute("style")?.includes("display:contents"),
+        ) as HTMLElement | undefined
+
+        if (emptySlot) {
+          emptySlot.innerHTML =
+            '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" style="display:block;color:rgb(17,17,17)"><polyline points="6 9 12 15 18 9"></polyline></svg>'
+          emptySlot.style.display = "flex"
+          emptySlot.style.alignItems = "center"
+          emptySlot.style.justifyContent = "center"
+          emptySlot.style.transition = "transform 0.2s ease"
+          chevronSlots.push(emptySlot)
+        }
+
+        const syncChevrons = (open: boolean) => {
+          ddBtn.setAttribute("aria-expanded", open ? "true" : "false")
+          for (const slot of chevronSlots) {
+            slot.style.transform = open ? "rotate(180deg)" : "none"
+          }
+        }
+
+        const onToggleCategoryMenu = (e: Event) => {
+          e.preventDefault()
+          e.stopPropagation()
+          const rect = ddBtn.getBoundingClientRect()
+          setCategoryDropdown((prev) => {
+            const nextOpen = !prev
+            syncChevrons(nextOpen)
+            if (!nextOpen) return null
+            return {
+              title: "Categories",
+              left: Math.max(12, Math.min(rect.left, window.innerWidth - Math.max(rect.width, 250) - 12)),
+              top: rect.bottom + 10,
+              width: Math.max(rect.width, 250),
+              items: storyMenuItems,
+            }
+          })
+        }
+
+        ddBtn.addEventListener("click", onToggleCategoryMenu)
+        cleanups.push(() => ddBtn.removeEventListener("click", onToggleCategoryMenu))
+      }
+
+      const closeCategoryDropdown = (e: Event) => {
+        const tgt = e.target as HTMLElement | null
+        if (tgt?.closest('[data-framer-name="DropDown menu"]') || tgt?.closest('[data-category-dropdown="true"]')) {
+          return
+        }
+        setCategoryDropdown(null)
+        for (const btn of interactiveDdButtons) btn.setAttribute("aria-expanded", "false")
+        for (const slot of chevronSlots) slot.style.transform = "none"
+      }
+      const onKeyDownCat = (e: KeyboardEvent) => {
+        if (e.key === "Escape") {
+          setCategoryDropdown(null)
+          for (const btn of interactiveDdButtons) btn.setAttribute("aria-expanded", "false")
+          for (const slot of chevronSlots) slot.style.transform = "none"
+        }
+      }
+      document.addEventListener("click", closeCategoryDropdown)
+      document.addEventListener("keydown", onKeyDownCat)
+      cleanups.push(() => {
+        document.removeEventListener("click", closeCategoryDropdown)
+        document.removeEventListener("keydown", onKeyDownCat)
+      })
+    }
+
     return () => {
       cleanups.forEach((fn) => fn())
     }
@@ -2644,6 +2771,54 @@ export function FramerPublishedPage({ page }: { page: RenderedPageData }) {
                 color: "#09090b",
                 cursor: "pointer",
                 fontSize: 14,
+              }}
+            >
+              {item.label}
+            </button>
+          ))}
+        </div>
+      )}
+
+      {categoryDropdown && (
+        <div
+          role="menu"
+          aria-label="Category stories menu"
+          data-category-dropdown="true"
+          style={{
+            position: "fixed",
+            top: categoryDropdown.top,
+            left: categoryDropdown.left,
+            width: categoryDropdown.width || 250,
+            zIndex: 9998,
+            backgroundColor: "#ffffff",
+            borderRadius: 14,
+            border: "1px solid rgba(15, 23, 42, 0.08)",
+            boxShadow: "0 18px 44px rgba(15, 23, 42, 0.14)",
+            padding: 10,
+            display: "flex",
+            flexDirection: "column",
+            gap: 2,
+          }}
+        >
+          {categoryDropdown.items.map((item) => (
+            <button
+              key={item.href}
+              type="button"
+              role="menuitem"
+              onClick={() => {
+                setCategoryDropdown(null)
+                router.push(item.href)
+              }}
+              style={{
+                textAlign: "left",
+                background: page.routePath === item.href ? "rgba(13, 198, 255, 0.12)" : "transparent",
+                border: "none",
+                padding: "10px 12px",
+                borderRadius: 9,
+                fontWeight: page.routePath === item.href ? 700 : 500,
+                color: "#111111",
+                cursor: "pointer",
+                fontSize: 15,
               }}
             >
               {item.label}

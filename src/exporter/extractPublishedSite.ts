@@ -177,6 +177,11 @@ function normalizeInternalLinks(
       return `href=${quote}${trimmed}${quote}`
     }
 
+    // Malformed email wrapped with https:// (e.g. https://user@domain.tld)
+    if (/^https?:\/\/[^/\s]+@[^/\s]+\.[^/\s]+$/i.test(trimmed)) {
+      return `href=${quote}mailto:${trimmed.replace(/^https?:\/\//i, "")}${quote}`
+    }
+
     // Absolute URL pointing to the published Framer origin
     if (/^https?:\/\//i.test(trimmed)) {
       try {
@@ -283,7 +288,7 @@ export async function extractPublishedSitePages(params: {
 
   let mergedFontCss = ""
   const rawPages: ExportedPublishedPage[] = []
-  const assetUrlToLocal = new Map<string, string>()
+  const localPathToUrl = new Map<string, string>()
 
   for (let i = 0; i < routeTargets.length; i++) {
     const target = routeTargets[i]
@@ -320,20 +325,26 @@ export async function extractPublishedSitePages(params: {
 
     mainHtml = stripDivById(mainHtml, "__framer-badge-container")
     mainHtml = mainHtml.replace(/<script\b[\s\S]*?<\/script>/gi, "")
+    mainHtml = mainHtml.replace(/<noscript\b[\s\S]*?<\/noscript>/gi, "")
     mainHtml = normalizeInternalLinks(mainHtml, origin, target.routePath)
 
     const svgTemplatesHtml = extractBalancedDivById(html, "svg-templates")
 
-    // Collect framerusercontent asset URLs for local download
+    // Collect deduplicated framerusercontent asset URLs by local target path
     const assetMatches = [
       ...(pageCss.match(/https:\/\/framerusercontent\.com\/[^\s"')<>]+/g) ?? []),
       ...(mergedFontCss.match(/https:\/\/framerusercontent\.com\/[^\s"')<>]+/g) ?? []),
       ...(mainHtml.match(/https:\/\/framerusercontent\.com\/[^\s"')<>]+/g) ?? []),
+      ...((svgTemplatesHtml || "").match(/https:\/\/framerusercontent\.com\/[^\s"')<>]+/g) ?? []),
     ]
     for (const rawUrl of assetMatches) {
-      const local = assetUrlToLocalPath(rawUrl)
-      if (local && !assetUrlToLocal.has(rawUrl)) {
-        assetUrlToLocal.set(rawUrl, local)
+      const cleanUrl = rawUrl.replace(/&amp;/gi, "&")
+      const local = assetUrlToLocalPath(cleanUrl)
+      if (!local) continue
+      const existing = localPathToUrl.get(local)
+      // Prefer full-resolution URL without scale-down-to when available
+      if (!existing || (existing.includes("scale-down-to=") && !cleanUrl.includes("scale-down-to="))) {
+        localPathToUrl.set(local, cleanUrl)
       }
     }
 
@@ -350,10 +361,10 @@ export async function extractPublishedSitePages(params: {
 
   // Download published assets locally if enabled
   const publishedAssets: ExportedBinaryAsset[] = []
-  const downloadedUrls = new Set<string>()
+  const downloadedLocalPaths = new Set<string>()
 
-  if (params.downloadAssets && assetUrlToLocal.size > 0) {
-    const entries = Array.from(assetUrlToLocal.entries())
+  if (params.downloadAssets && localPathToUrl.size > 0) {
+    const entries = Array.from(localPathToUrl.entries())
     let done = 0
     let cursor = 0
     const concurrency = 6
@@ -362,7 +373,7 @@ export async function extractPublishedSitePages(params: {
       { length: Math.min(concurrency, entries.length) },
       async () => {
         while (cursor < entries.length) {
-          const [remoteUrl, localPath] = entries[cursor++]
+          const [localPath, remoteUrl] = entries[cursor++]
           const bin = await fetchBinarySmart(remoteUrl, params.useBridge)
           done += 1
           params.onProgress?.(
@@ -370,7 +381,7 @@ export async function extractPublishedSitePages(params: {
             87 + Math.round((done / entries.length) * 10),
           )
           if (bin && bin.bytes.byteLength > 0) {
-            downloadedUrls.add(remoteUrl)
+            downloadedLocalPaths.add(localPath)
             publishedAssets.push({
               id: localPath,
               kind: localPath.endsWith(".woff2") || localPath.endsWith(".woff") ? "file" : "image",
@@ -386,12 +397,15 @@ export async function extractPublishedSitePages(params: {
     await Promise.all(workers)
   }
 
-  // Rewrite only successfully downloaded URLs in CSS & HTML
+  // Rewrite every matching URL variant (including srcset ?scale-down-to=&amp;...) to local path
   const rewriteUrls = (input: string): string => {
-    if (downloadedUrls.size === 0) return input
+    if (downloadedLocalPaths.size === 0) return input
     return input.replace(
       /https:\/\/framerusercontent\.com\/[^\s"')<>]+/g,
-      (match) => (downloadedUrls.has(match) ? assetUrlToLocal.get(match)! : match),
+      (match) => {
+        const local = assetUrlToLocalPath(match.replace(/&amp;/gi, "&"))
+        return local && downloadedLocalPaths.has(local) ? local : match
+      },
     )
   }
 

@@ -7,6 +7,7 @@ import type {
 import {
   generateCmsDetailHelperTsx,
   generateCmsExplorerPages,
+  generateContactApiRouteTs,
   generateFramerNodeRendererTsx,
   generateFramerOverridesCss,
   generateFramerPublishedPageTsx,
@@ -844,7 +845,20 @@ export function generateNextjsProject(
     )
   }
 
-  // 6. CMS JSON Explorer & API routes
+  // 6. CMS JSON Explorer & API routes (+ /api/contact + siteRoutes.json)
+  const routeList = new Set<string>(publishedByPath.keys())
+  for (const p of project.pages) {
+    if (!p.collectionId && p.path) routeList.add(p.path)
+  }
+  if (options.includeCmsExplorer) {
+    routeList.add("/cms")
+  }
+  files.set(
+    "src/lib/siteRoutes.json",
+    JSON.stringify(Array.from(routeList).sort(), null, 2) + "\n",
+  )
+  files.set("src/app/api/contact/route.ts", generateContactApiRouteTs())
+
   if (options.includeCmsExplorer) {
     const explorerFiles = generateCmsExplorerPages()
     for (const [path, content] of Object.entries(explorerFiles)) {

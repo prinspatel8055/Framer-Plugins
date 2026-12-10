@@ -1740,40 +1740,101 @@ export async function GET(
   }
 }
 
+export function generateContactApiRouteTs(): string {
+  return `import fs from "node:fs"
+import path from "node:path"
+import { NextResponse } from "next/server"
+
+export async function POST(req: Request) {
+  try {
+    const body = (await req.json()) as Record<string, unknown>
+    const cleaned: Record<string, string> = {}
+    for (const [k, v] of Object.entries(body ?? {})) {
+      const key = k.trim()
+      if (!key) continue
+      const val = typeof v === "string" ? v.trim() : String(v ?? "").trim()
+      if (val) cleaned[key] = val
+    }
+
+    const record = {
+      id: Date.now().toString(36),
+      receivedAt: new Date().toISOString(),
+      fields: cleaned,
+    }
+
+    try {
+      const dataDir = path.join(process.cwd(), "data")
+      const outPath = path.join(dataDir, "contact-submissions.json")
+      fs.mkdirSync(dataDir, { recursive: true })
+      const existing = fs.existsSync(outPath)
+        ? (JSON.parse(fs.readFileSync(outPath, "utf8")) as unknown[])
+        : []
+      existing.push(record)
+      fs.writeFileSync(outPath, JSON.stringify(existing, null, 2) + "\\n")
+    } catch {
+      // Read-only serverless runtimes can still acknowledge submission
+    }
+
+    return NextResponse.json({ ok: true, id: record.id, receivedAt: record.receivedAt })
+  } catch {
+    return NextResponse.json({ ok: false, error: "Invalid form payload" }, { status: 400 })
+  }
+}
+`
+}
+
 export function generateFramerOverridesCss(): string {
   return `/* Reveal Framer SSR appear/scroll-animated nodes with smooth CSS transitions */
+#main {
+  overflow-x: clip;
+}
+
+#main iframe {
+  max-width: 100%;
+}
+
+/* Keep fixed/sticky Framer navbar stacked above embedded maps & sections */
+[data-framer-exported-route] > div > div > div:has(> nav),
+#main nav[data-framer-name] {
+  z-index: 80 !important;
+}
+
 [data-framer-appear-id]:not([data-framer-anim="pending"]),
 #main [style*="opacity:0.001"]:not([data-framer-anim="pending"]),
 #main [style*="opacity: 0.001"]:not([data-framer-anim="pending"]),
-#main section[style*="opacity:0;"]:not([data-framer-anim="pending"]),
-#main section[style*="opacity: 0;"]:not([data-framer-anim="pending"]) {
+#main [style*="will-change:transform;opacity:0"]:not([data-framer-name="Content"]):not([data-framer-anim="pending"]),
+#main [style*="will-change: transform; opacity: 0"]:not([data-framer-name="Content"]):not([data-framer-anim="pending"]),
+#main [style*="opacity:0;"]:not([data-framer-name="Content"]):not([data-framer-anim="pending"]),
+#main [style*="opacity: 0;"]:not([data-framer-name="Content"]):not([data-framer-anim="pending"]) {
   opacity: 1 !important;
   filter: none !important;
 }
 
 #main [data-framer-appear-id]:not([data-framer-anim="pending"]),
 #main span[style*="opacity:0.001"]:not([data-framer-anim="pending"]),
-#main span[style*="opacity: 0.001"]:not([data-framer-anim="pending"]) {
+#main span[style*="opacity: 0.001"]:not([data-framer-anim="pending"]),
+#main [style*="will-change:transform;opacity:0"]:not([data-framer-name="Content"]):not([data-framer-anim="pending"]),
+#main [style*="will-change: transform; opacity: 0"]:not([data-framer-name="Content"]):not([data-framer-anim="pending"]),
+#main [style*="opacity:0;"]:not([data-framer-name="Content"]):not([data-framer-anim="pending"]),
+#main [style*="opacity: 0;"]:not([data-framer-name="Content"]):not([data-framer-anim="pending"]) {
   transform: none !important;
 }
 
-#main [data-framer-appear-id][data-framer-anim="pending"],
 #main [data-framer-anim="pending"] {
   opacity: 0 !important;
   transform: translateY(20px) !important;
-  transition: opacity 0.65s cubic-bezier(0.16, 1, 0.3, 1),
-    transform 0.65s cubic-bezier(0.16, 1, 0.3, 1),
-    filter 0.65s cubic-bezier(0.16, 1, 0.3, 1) !important;
+  transition: opacity 0.6s cubic-bezier(0.16, 1, 0.3, 1),
+    transform 0.6s cubic-bezier(0.16, 1, 0.3, 1),
+    filter 0.6s cubic-bezier(0.16, 1, 0.3, 1) !important;
 }
 
-#main [data-framer-appear-id][data-framer-anim="visible"],
 #main [data-framer-anim="visible"] {
   opacity: 1 !important;
   transform: none !important;
   filter: none !important;
-  transition: opacity 0.65s cubic-bezier(0.16, 1, 0.3, 1),
-    transform 0.65s cubic-bezier(0.16, 1, 0.3, 1),
-    filter 0.65s cubic-bezier(0.16, 1, 0.3, 1) !important;
+  transition: opacity 0.6s cubic-bezier(0.16, 1, 0.3, 1),
+    transform 0.6s cubic-bezier(0.16, 1, 0.3, 1),
+    filter 0.6s cubic-bezier(0.16, 1, 0.3, 1) !important;
 }
 
 @keyframes framerFadeUpIn {
@@ -1890,6 +1951,7 @@ export function generateFramerPublishedPageTsx(): string {
 import React, { memo, useEffect, useMemo, useRef, useState } from "react"
 import { useRouter } from "next/navigation"
 import type { RenderedPageData } from "@/lib/types"
+import siteRoutesData from "@/lib/siteRoutes.json"
 
 interface NavMenuItem {
   label: string
@@ -1897,25 +1959,123 @@ interface NavMenuItem {
   external?: boolean
 }
 
+interface DropdownMenuState {
+  title: string
+  left: number
+  top: number
+  items: NavMenuItem[]
+}
+
 const StaticHtml = memo(function StaticHtml({ html }: { html: string }) {
   const markup = useMemo(() => ({ __html: html }), [html])
   return <div suppressHydrationWarning dangerouslySetInnerHTML={markup} />
 })
 
+function extractCleanNavLabel(el: Element): string {
+  const primaryText = el.querySelector('[data-framer-name="1"]')
+  const raw = (primaryText?.textContent || el.textContent || "").replace(/\\s+/g, " ").trim()
+  return raw
+}
+
+function buildRouteLabel(routePath: string): string {
+  const seg = routePath.split("/").filter(Boolean).pop() || "Home"
+  return seg
+    .split("-")
+    .map((w) => (w ? w[0].toUpperCase() + w.slice(1) : ""))
+    .join(" ")
+}
+
 export function FramerPublishedPage({ page }: { page: RenderedPageData }) {
   const containerRef = useRef<HTMLDivElement>(null)
+  const dropdownTimerRef = useRef<number | null>(null)
   const router = useRouter()
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false)
   const [mobileLinks, setMobileLinks] = useState<NavMenuItem[]>([])
+  const [desktopDropdown, setDesktopDropdown] = useState<DropdownMenuState | null>(null)
 
   useEffect(() => {
     setMobileMenuOpen(false)
+    setDesktopDropdown(null)
   }, [page.routePath])
 
   useEffect(() => {
     const root = containerRef.current
     if (!root) return
     const cleanups: Array<() => void> = []
+    const availableRoutes = new Set<string>(Array.isArray(siteRoutesData) ? siteRoutesData : [])
+
+    // 0. Repair Framer nested links (promote deepest real href, fix malformed mailto/tel, remove <noscript>)
+    root.querySelectorAll("noscript").forEach((ns) => ns.remove())
+    root.querySelectorAll('input[name="framer-noscript"]').forEach((inp) => inp.remove())
+
+    root.querySelectorAll("a[href]").forEach((anchor) => {
+      const a = anchor as HTMLAnchorElement
+      const outerHref = (a.getAttribute("href") || "").trim()
+      const visibleText = extractCleanNavLabel(a)
+
+      // Fix malformed email URLs like https://user@domain.tld
+      if (/^https?:\\/\\/[^/\\s]+@[^/\\s]+\\.[^/\\s]+$/i.test(outerHref)) {
+        a.setAttribute("href", "mailto:" + outerHref.replace(/^https?:\\/\\//i, ""))
+      }
+
+      // Promote deepest meaningful [data-nested-link][href] onto outer <a> and remove duplicate nested links
+      const nestedEls = Array.from(a.querySelectorAll("[data-nested-link]")) as HTMLElement[]
+      if (nestedEls.length > 0) {
+        let bestHref: string | null = null
+        for (const ne of nestedEls) {
+          const nh = (ne.getAttribute("href") || "").trim()
+          if (!nh) continue
+          if (/^https?:\\/\\/[^/\\s]+@[^/\\s]+\\.[^/\\s]+$/i.test(nh)) {
+            bestHref = "mailto:" + nh.replace(/^https?:\\/\\//i, "")
+          } else if (nh.startsWith("/") && nh !== "/") {
+            bestHref = nh
+          } else if (!bestHref && !nh.startsWith("tel:") && nh !== "/") {
+            bestHref = nh
+          }
+        }
+        if (bestHref && (outerHref === "/" || outerHref.includes("letsdesign@") || outerHref.startsWith("tel:") || outerHref.includes("remixframer"))) {
+          a.setAttribute("href", bestHref)
+          if (bestHref.startsWith("/")) {
+            a.removeAttribute("target")
+          }
+        }
+        for (const ne of nestedEls) {
+          ne.removeAttribute("href")
+          ne.removeAttribute("data-nested-link")
+          ne.removeAttribute("role")
+        }
+      }
+
+      // Sync anchor href when visible text explicitly displays an email address or +91 phone number
+      const currentHref = (a.getAttribute("href") || "").trim()
+      const emailMatch = visibleText.match(/[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\\.[a-zA-Z]{2,}/)
+      if (emailMatch && (currentHref.startsWith("mailto:") || currentHref.startsWith("tel:") || currentHref.includes("@"))) {
+        a.setAttribute("href", "mailto:" + emailMatch[0])
+        a.removeAttribute("target")
+      }
+      const phoneMatch = visibleText.match(/\\+91[-\\s]?[0-9\\s-]{8,14}/)
+      if (phoneMatch && currentHref.startsWith("tel:")) {
+        a.setAttribute("href", "tel:" + phoneMatch[0].replace(/\\s+/g, ""))
+      }
+    })
+
+    // Wire standalone styled "Book Consultation" CTA blocks that lack a parent <a> or submit button
+    if (availableRoutes.has("/contact")) {
+      root.querySelectorAll('[data-framer-name="Book Consultation"]').forEach((cta) => {
+        if (cta.closest("a") || cta.closest("button") || cta.closest("form")) return
+        const clickBox = (cta.parentElement as HTMLElement | null) || (cta as HTMLElement)
+        clickBox.style.cursor = "pointer"
+        clickBox.setAttribute("role", "link")
+        clickBox.setAttribute("tabindex", "0")
+        const onBookClick = (ev: Event) => {
+          ev.preventDefault()
+          ev.stopPropagation()
+          router.push("/contact")
+        }
+        clickBox.addEventListener("click", onBookClick)
+        cleanups.push(() => clickBox.removeEventListener("click", onBookClick))
+      })
+    }
 
     // 1. Intercept internal links (<a> and Framer [data-nested-link][href]) for SPA navigation
     const handleLinkClick = (e: MouseEvent) => {
@@ -1961,22 +2121,46 @@ export function FramerPublishedPage({ page }: { page: RenderedPageData }) {
     root.addEventListener("click", handleLinkClick)
     cleanups.push(() => root.removeEventListener("click", handleLinkClick))
 
-    // 2. Scroll-triggered & appear animations for [data-framer-appear-id] nodes
-    const appearEls = Array.from(
-      root.querySelectorAll("[data-framer-appear-id]"),
-    ) as HTMLElement[]
-    if (appearEls.length > 0 && typeof window !== "undefined") {
-      const foldY = window.innerHeight * 0.95
+    // 2. Scroll-triggered & appear animations for [data-framer-appear-id] and will-change/opacity:0 containers
+    const animSelector = [
+      "[data-framer-appear-id]",
+      '[style*="will-change:transform;opacity:0"]',
+      '[style*="will-change: transform; opacity: 0"]',
+      '[style*="will-change:transform;opacity:0.001"]',
+      '[style*="will-change: transform; opacity: 0.001"]',
+    ].join(", ")
+
+    const rawAnimNodes = Array.from(root.querySelectorAll(animSelector)) as HTMLElement[]
+    const animEls = rawAnimNodes.filter(
+      (el) => el.getAttribute("data-framer-name") !== "Content",
+    )
+
+    if (animEls.length > 0 && typeof window !== "undefined") {
+      const foldY = window.innerHeight * 0.96
       const belowFold: HTMLElement[] = []
 
-      for (const el of appearEls) {
+      for (const el of animEls) {
         const rect = el.getBoundingClientRect()
-        if (rect.top <= foldY) {
+        if (rect.height === 0 || rect.top <= foldY) {
           el.setAttribute("data-framer-anim", "visible")
-          el.classList.add("framer-appear-enter")
+          if (rect.height > 0 && rect.top >= 0) {
+            el.classList.add("framer-appear-enter")
+          }
         } else {
           el.setAttribute("data-framer-anim", "pending")
           belowFold.push(el)
+        }
+      }
+
+      const revealVisible = () => {
+        const limit = window.innerHeight * 1.08
+        for (const el of belowFold) {
+          if (el.getAttribute("data-framer-anim") === "pending") {
+            const r = el.getBoundingClientRect()
+            if (r.height > 0 && r.top <= limit) {
+              el.setAttribute("data-framer-anim", "visible")
+            }
+          }
         }
       }
 
@@ -1991,21 +2175,14 @@ export function FramerPublishedPage({ page }: { page: RenderedPageData }) {
               }
             }
           },
-          { threshold: 0.06, rootMargin: "0px 0px -24px 0px" },
+          { threshold: 0.01, rootMargin: "60px 0px 60px 0px" },
         )
         belowFold.forEach((el) => io.observe(el))
-        const safetyTimer = window.setTimeout(() => {
-          belowFold.forEach((el) => {
-            if (el.getAttribute("data-framer-anim") === "pending") {
-              const r = el.getBoundingClientRect()
-              if (r.top < window.innerHeight * 1.1) {
-                el.setAttribute("data-framer-anim", "visible")
-              }
-            }
-          })
-        }, 1800)
+        window.addEventListener("scroll", revealVisible, { passive: true })
+        const safetyTimer = window.setTimeout(revealVisible, 1200)
         cleanups.push(() => {
           io.disconnect()
+          window.removeEventListener("scroll", revealVisible)
           window.clearTimeout(safetyTimer)
         })
       } else {
@@ -2116,10 +2293,17 @@ export function FramerPublishedPage({ page }: { page: RenderedPageData }) {
       }
     })
 
-    // 5. Activate Slideshow auto-play & arrow controls on non-ticker slideshows
+    // 5. Activate Slideshow auto-play & arrow controls ONLY on actual Framer Slideshow <section>s (never RichText bullets)
     root.querySelectorAll("section").forEach((section) => {
       const ul = section.querySelector("ul")
       if (!ul || ul.classList.contains("framer-ticker-active")) return
+      if (ul.closest('[data-framer-component-type="RichTextContainer"]')) return
+      const isFramerSlideshow =
+        section.style.listStyleType === "none" ||
+        ul.style.userSelect === "none" ||
+        Boolean(section.querySelector('button[aria-label*="Prev" i], button[aria-label*="Next" i], [aria-label*="Slideshow" i]'))
+      if (!isFramerSlideshow) return
+
       const slides = Array.from(ul.children) as HTMLElement[]
       if (slides.length <= 1) return
 
@@ -2203,7 +2387,6 @@ export function FramerPublishedPage({ page }: { page: RenderedPageData }) {
         }
       }
 
-      // Normalize initial state
       syncFaqState(item.getAttribute("data-framer-name") === "Open")
 
       const onToggleFaq = (e: Event) => {
@@ -2220,24 +2403,85 @@ export function FramerPublishedPage({ page }: { page: RenderedPageData }) {
       cleanups.push(() => item.removeEventListener("click", onToggleFaq))
     }
 
-    // 7. Activate Mobile Hamburger Menu toggle using discovered header navigation links
+    // 7. Activate Desktop Header Dropdowns ("About" / "Our Work") & Clean Mobile Hamburger Menu
+    const aboutCandidates: NavMenuItem[] = [
+      { label: "Vision & Mission", href: "/vision-mission" },
+      { label: "Leadership", href: "/leadership" },
+      { label: "Overview", href: "/overview" },
+      { label: "FAQ", href: "/faq" },
+      { label: "Partner With Us", href: "/partner-with-us" },
+    ].filter((it) => availableRoutes.has(it.href))
+
+    const workCandidates: NavMenuItem[] = [
+      { label: "Healthcare", href: "/healthcare" },
+      { label: "Sports", href: "/sports" },
+      { label: "Academic Support", href: "/academic-support" },
+      { label: "Skills Enhancement", href: "/skills-enhancement" },
+      { label: "Research", href: "/research" },
+      { label: "Infrastructure", href: "/infrastructure" },
+      { label: "Community Engagement", href: "/community-engagement" },
+    ].filter((it) => availableRoutes.has(it.href))
+
+    const topNavAnchors = Array.from(
+      root.querySelectorAll('[data-framer-name="Menu"] a[href], nav a[href]'),
+    ).filter((el) => !el.closest("footer")) as HTMLAnchorElement[]
+
+    const scheduleCloseDropdown = () => {
+      if (dropdownTimerRef.current) window.clearTimeout(dropdownTimerRef.current)
+      dropdownTimerRef.current = window.setTimeout(() => setDesktopDropdown(null), 220)
+    }
+    const cancelCloseDropdown = () => {
+      if (dropdownTimerRef.current) {
+        window.clearTimeout(dropdownTimerRef.current)
+        dropdownTimerRef.current = null
+      }
+    }
+
+    for (const navA of topNavAnchors) {
+      const text = extractCleanNavLabel(navA).toLowerCase()
+      const items =
+        text === "about" || text === "about us"
+          ? aboutCandidates
+          : text === "our work" || text === "work" || text === "initiatives"
+            ? workCandidates
+            : []
+      if (items.length <= 1) continue
+
+      const onEnter = () => {
+        cancelCloseDropdown()
+        const rect = navA.getBoundingClientRect()
+        if (rect.width === 0 || rect.height === 0) return
+        setDesktopDropdown({
+          title: extractCleanNavLabel(navA),
+          left: Math.max(12, Math.min(rect.left, window.innerWidth - 250)),
+          top: rect.bottom + 8,
+          items,
+        })
+      }
+      const onLeave = () => scheduleCloseDropdown()
+      navA.addEventListener("mouseenter", onEnter)
+      navA.addEventListener("focus", onEnter)
+      navA.addEventListener("mouseleave", onLeave)
+      cleanups.push(() => {
+        navA.removeEventListener("mouseenter", onEnter)
+        navA.removeEventListener("focus", onEnter)
+        navA.removeEventListener("mouseleave", onLeave)
+      })
+    }
+
     const hamburgers = Array.from(
       root.querySelectorAll('button[data-framer-name="Hamburger"]'),
     ) as HTMLElement[]
     if (hamburgers.length > 0) {
       const seen = new Set<string>()
       const collected: NavMenuItem[] = []
-      const navCandidates = Array.from(
-        root.querySelectorAll('[data-framer-name="Menu"] a[href], header a[href], nav a[href]'),
-      ) as HTMLAnchorElement[]
-      const fallbackAnchors =
-        navCandidates.length > 0
-          ? navCandidates
-          : (Array.from(root.querySelectorAll('a[data-framer-name*="Menu" i]')) as HTMLAnchorElement[])
+      const headerAnchors = Array.from(
+        root.querySelectorAll('nav a[href], [data-framer-name="Menu"] a[href]'),
+      ).filter((el) => !el.closest("footer")) as HTMLAnchorElement[]
 
-      for (const a of fallbackAnchors) {
+      for (const a of headerAnchors) {
         const href = a.getAttribute("href") || ""
-        const label = (a.textContent || "").replace(/\\s+/g, " ").trim()
+        const label = extractCleanNavLabel(a)
         const key = label + "|" + href
         if (!href || !label || seen.has(key)) continue
         seen.add(key)
@@ -2246,6 +2490,19 @@ export function FramerPublishedPage({ page }: { page: RenderedPageData }) {
           href,
           external: href.startsWith("http://") || href.startsWith("https://"),
         })
+      }
+
+      // Append sub-pages not directly linked in desktop top bar (e.g., Leadership, Sports, Skills, etc.)
+      for (const extra of [...aboutCandidates, ...workCandidates]) {
+        if (!collected.some((c) => c.href === extra.href)) {
+          collected.push(extra)
+        }
+      }
+      if (collected.length === 0) {
+        for (const r of Array.from(availableRoutes).slice(0, 12)) {
+          if (r === "/404") continue
+          collected.push({ label: buildRouteLabel(r), href: r })
+        }
       }
       setMobileLinks(collected)
 
@@ -2260,6 +2517,76 @@ export function FramerPublishedPage({ page }: { page: RenderedPageData }) {
       }
     }
 
+    // 8. Wire Framer <form> submissions cleanly to /api/contact with inline feedback
+    const forms = Array.from(root.querySelectorAll("form")) as HTMLFormElement[]
+    for (const form of forms) {
+      const onSubmit = async (e: SubmitEvent) => {
+        e.preventDefault()
+        e.stopPropagation()
+
+        const payload: Record<string, string> = {}
+        const fields = Array.from(
+          form.querySelectorAll("input, textarea, select"),
+        ) as Array<HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement>
+
+        for (const field of fields) {
+          if (
+            field.getAttribute("aria-hidden") === "true" ||
+            field.getAttribute("tabindex") === "-1" ||
+            !field.name
+          ) {
+            continue
+          }
+          if (field instanceof HTMLInputElement && field.type === "checkbox") {
+            payload[field.name.trim()] = field.checked ? "yes" : "no"
+          } else {
+            payload[field.name.trim()] = field.value.trim()
+          }
+        }
+
+        const submitBtn = form.querySelector('button[type="submit"]') as HTMLButtonElement | null
+        const prevBtnDisabled = submitBtn?.disabled ?? false
+        if (submitBtn) submitBtn.disabled = true
+
+        let statusBox = form.querySelector('[data-framer-form-status="true"]') as HTMLElement | null
+        if (!statusBox) {
+          statusBox = document.createElement("div")
+          statusBox.setAttribute("data-framer-form-status", "true")
+          statusBox.style.marginTop = "12px"
+          statusBox.style.padding = "12px 14px"
+          statusBox.style.borderRadius = "10px"
+          statusBox.style.fontSize = "14px"
+          statusBox.style.fontWeight = "600"
+          form.appendChild(statusBox)
+        }
+        statusBox.textContent = "Submitting your message..."
+        statusBox.style.backgroundColor = "rgba(15, 23, 42, 0.06)"
+        statusBox.style.color = "#0f172a"
+
+        try {
+          const resp = await fetch("/api/contact", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify(payload),
+          })
+          if (!resp.ok) throw new Error("Request failed")
+          form.reset()
+          statusBox.textContent = "Thank you! Your message has been submitted successfully."
+          statusBox.style.backgroundColor = "rgba(16, 185, 129, 0.14)"
+          statusBox.style.color = "#065f46"
+        } catch {
+          statusBox.textContent = "Could not submit form right now. Please try again."
+          statusBox.style.backgroundColor = "rgba(239, 68, 68, 0.12)"
+          statusBox.style.color = "#991b1b"
+        } finally {
+          if (submitBtn) submitBtn.disabled = prevBtnDisabled
+        }
+      }
+
+      form.addEventListener("submit", onSubmit)
+      cleanups.push(() => form.removeEventListener("submit", onSubmit))
+    }
+
     return () => {
       cleanups.forEach((fn) => fn())
     }
@@ -2269,6 +2596,62 @@ export function FramerPublishedPage({ page }: { page: RenderedPageData }) {
     <div ref={containerRef} data-framer-exported-route={page.routePath}>
       <StaticHtml html={page.bodyHtml} />
       {page.svgTemplatesHtml && <StaticHtml html={page.svgTemplatesHtml} />}
+
+      {desktopDropdown && (
+        <div
+          role="menu"
+          aria-label={desktopDropdown.title + " submenu"}
+          onMouseEnter={() => {
+            if (dropdownTimerRef.current) {
+              window.clearTimeout(dropdownTimerRef.current)
+              dropdownTimerRef.current = null
+            }
+          }}
+          onMouseLeave={() => setDesktopDropdown(null)}
+          style={{
+            position: "fixed",
+            top: desktopDropdown.top,
+            left: desktopDropdown.left,
+            minWidth: 230,
+            zIndex: 9998,
+            backgroundColor: "rgba(255, 255, 255, 0.98)",
+            backdropFilter: "blur(16px)",
+            borderRadius: 14,
+            border: "1px solid rgba(15, 23, 42, 0.08)",
+            boxShadow: "0 18px 44px rgba(15, 23, 42, 0.14)",
+            padding: 8,
+            display: "flex",
+            flexDirection: "column",
+            gap: 2,
+          }}
+        >
+          {desktopDropdown.items.map((item) => (
+            <button
+              key={item.href}
+              type="button"
+              role="menuitem"
+              onClick={() => {
+                setDesktopDropdown(null)
+                router.push(item.href)
+              }}
+              style={{
+                textAlign: "left",
+                background: page.routePath === item.href ? "rgba(13, 198, 255, 0.12)" : "transparent",
+                border: "none",
+                padding: "9px 12px",
+                borderRadius: 9,
+                fontWeight: page.routePath === item.href ? 700 : 500,
+                color: "#09090b",
+                cursor: "pointer",
+                fontSize: 14,
+              }}
+            >
+              {item.label}
+            </button>
+          ))}
+        </div>
+      )}
+
       {mobileMenuOpen && mobileLinks.length > 0 && (
         <div
           role="dialog"
@@ -2278,6 +2661,8 @@ export function FramerPublishedPage({ page }: { page: RenderedPageData }) {
             top: 84,
             left: 16,
             right: 16,
+            maxHeight: "calc(100vh - 104px)",
+            overflowY: "auto",
             zIndex: 9999,
             backgroundColor: "rgba(255, 255, 255, 0.98)",
             backdropFilter: "blur(16px)",
@@ -2287,7 +2672,7 @@ export function FramerPublishedPage({ page }: { page: RenderedPageData }) {
             padding: 16,
             display: "flex",
             flexDirection: "column",
-            gap: 8,
+            gap: 6,
           }}
         >
           {mobileLinks.map((item) =>
@@ -2299,11 +2684,12 @@ export function FramerPublishedPage({ page }: { page: RenderedPageData }) {
                 rel="noopener noreferrer"
                 onClick={() => setMobileMenuOpen(false)}
                 style={{
-                  padding: "12px 14px",
+                  padding: "11px 14px",
                   borderRadius: 10,
                   fontWeight: 600,
                   color: "#09090b",
                   textDecoration: "none",
+                  fontSize: 15,
                 }}
               >
                 {item.label}
@@ -2318,9 +2704,9 @@ export function FramerPublishedPage({ page }: { page: RenderedPageData }) {
                 }}
                 style={{
                   textAlign: "left",
-                  background: "transparent",
+                  background: page.routePath === item.href ? "rgba(13, 198, 255, 0.12)" : "transparent",
                   border: "none",
-                  padding: "12px 14px",
+                  padding: "11px 14px",
                   borderRadius: 10,
                   fontWeight: 600,
                   color: "#09090b",

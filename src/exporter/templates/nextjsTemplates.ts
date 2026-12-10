@@ -1925,22 +1925,8 @@ export function generateFramerOverridesCss(): string {
   display: none !important;
 }
 
-@keyframes framerMarquee {
-  0% {
-    transform: translateX(0);
-  }
-  100% {
-    transform: translateX(-50%);
-  }
-}
-
 .framer-ticker-active {
-  animation: framerMarquee 28s linear infinite !important;
   will-change: transform;
-}
-
-.framer-ticker-active:hover {
-  animation-play-state: paused !important;
 }
 `
 }
@@ -2287,13 +2273,104 @@ export function FramerPublishedPage({ page }: { page: RenderedPageData }) {
       }
     }
 
-    // 4. Activate smooth CSS marquee on Framer Ticker lists
-    const lists = root.querySelectorAll("section ul")
-    lists.forEach((ul) => {
-      const hasHiddenClones = ul.querySelector('li[aria-hidden="true"]')
-      if (hasHiddenClones) {
-        ul.classList.add("framer-ticker-active")
+    // 4. Activate seamless infinite marquee on ALL Framer Ticker sections (supports left & right directions)
+    root.querySelectorAll("section").forEach((section) => {
+      const ul = section.querySelector("ul") as HTMLUListElement | null
+      if (!ul || ul.closest('[data-framer-component-type="RichTextContainer"]')) return
+
+      const secStyle = section.getAttribute("style") || ""
+      const rawUlStyle = ul.getAttribute("style") || ""
+      const hasExistingClones = Boolean(ul.querySelector('li[aria-hidden="true"]'))
+      const hasSlideshowControls = Boolean(
+        section.querySelector('button[aria-label*="Prev" i], button[aria-label*="Next" i], [aria-label*="Slideshow" i]'),
+      )
+      const isTicker =
+        !hasSlideshowControls &&
+        (hasExistingClones ||
+          secStyle.includes("mask-image") ||
+          (section.style.overflow === "hidden" && rawUlStyle.includes("translateX")))
+
+      if (!isTicker) return
+
+      section.style.opacity = "1"
+      ul.classList.add("framer-ticker-active")
+
+      const isRightDir =
+        /(?:translateX|translate3d)\\(\\s*0(?:px)?\\s*[,)]/i.test(rawUlStyle) ||
+        Boolean(ul.closest('[data-framer-name*="right" i]'))
+
+      ul.style.width = "max-content"
+      ul.style.maxWidth = "none"
+      ul.style.willChange = "transform"
+      ul.style.transform = "none"
+
+      const origLis = Array.from(ul.children).filter(
+        (li) => li.tagName === "LI" && li.getAttribute("aria-hidden") !== "true",
+      ) as HTMLElement[]
+      if (origLis.length === 0) return
+
+      for (const li of origLis) {
+        li.style.flexShrink = "0"
       }
+
+      const appendCloneBatch = (): HTMLElement[] => {
+        const batch: HTMLElement[] = []
+        for (const orig of origLis) {
+          const clone = orig.cloneNode(true) as HTMLElement
+          clone.setAttribute("aria-hidden", "true")
+          clone.style.flexShrink = "0"
+          clone.querySelectorAll("[id]").forEach((el) => el.removeAttribute("id"))
+          ul.appendChild(clone)
+          batch.push(clone)
+        }
+        return batch
+      }
+
+      let firstClone = ul.querySelector('li[aria-hidden="true"]') as HTMLElement | null
+      if (!firstClone) {
+        const batch = appendCloneBatch()
+        firstClone = batch[0] || null
+      }
+
+      let activeAnim: Animation | null = null
+      let extraCloned = false
+
+      const startMarquee = () => {
+        if (!firstClone || section.offsetParent === null) return
+        const stepDist = firstClone.offsetLeft - origLis[0].offsetLeft
+        if (stepDist <= 0) return
+
+        if (!extraCloned && stepDist < (section.clientWidth || 1280) + 400) {
+          extraCloned = true
+          appendCloneBatch()
+        }
+
+        if (activeAnim) activeAnim.cancel()
+        const fromTransform = isRightDir ? "translateX(-" + stepDist + "px)" : "translateX(0px)"
+        const toTransform = isRightDir ? "translateX(0px)" : "translateX(-" + stepDist + "px)"
+        const speedPxPerSec = 90
+        const durationMs = Math.max(5000, Math.round((stepDist / speedPxPerSec) * 1000))
+
+        if (typeof ul.animate === "function") {
+          activeAnim = ul.animate(
+            [{ transform: fromTransform }, { transform: toTransform }],
+            { duration: durationMs, iterations: Infinity, easing: "linear" },
+          )
+        }
+      }
+
+      const rafId = window.requestAnimationFrame(() => startMarquee())
+      let ro: ResizeObserver | null = null
+      if (typeof ResizeObserver !== "undefined") {
+        ro = new ResizeObserver(() => startMarquee())
+        ro.observe(section)
+      }
+
+      cleanups.push(() => {
+        window.cancelAnimationFrame(rafId)
+        ro?.disconnect()
+        activeAnim?.cancel()
+      })
     })
 
     // 5. Activate Slideshow auto-play & arrow controls ONLY on actual Framer Slideshow <section>s (never RichText bullets)

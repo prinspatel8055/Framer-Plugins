@@ -1,10 +1,198 @@
-/* Your Plugin CSS */
+* {
+  box-sizing: border-box;
+}
 
 main {
   display: flex;
   flex-direction: column;
-  align-items: start;
-  padding: 0 15px 15px 15px;
+  padding: 12px 15px 15px 15px;
+  gap: 12px;
+  min-height: 100%;
+  font-size: 12px;
+  color: var(--framer-color-text);
+}
+
+.header-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.project-title {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--framer-color-text);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.icon-btn {
+  background: var(--framer-color-bg-secondary);
+  color: var(--framer-color-text-secondary);
+  border: 1px solid var(--framer-color-divider);
+  border-radius: 6px;
+  padding: 4px 8px;
+  font-size: 11px;
+  cursor: pointer;
+}
+
+.icon-btn:hover:not(:disabled) {
+  color: var(--framer-color-text);
+}
+
+.stats-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 6px;
+  width: 100%;
+}
+
+.stat-card {
+  background: var(--framer-color-bg-secondary);
+  border-radius: 8px;
+  padding: 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.stat-value {
+  font-size: 15px;
+  font-weight: 700;
+  color: var(--framer-color-text);
+}
+
+.stat-label {
+  font-size: 10px;
+  color: var(--framer-color-text-secondary);
+}
+
+.section-card {
+  width: 100%;
+  background: var(--framer-color-bg-secondary);
+  border-radius: 8px;
+  padding: 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.section-title {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--framer-color-text-secondary);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.checkbox-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12px;
+  color: var(--framer-color-text);
+  cursor: pointer;
+  user-select: none;
+}
+
+.checkbox-row input {
+  margin: 0;
+  accent-color: var(--framer-color-tint);
+}
+
+.actions-col {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  width: 100%;
+}
+
+.actions-col button {
+  width: 100%;
+}
+
+.secondary-btn {
+  background: var(--framer-color-bg-secondary);
+  color: var(--framer-color-text);
+  border: 1px solid var(--framer-color-divider);
+  border-radius: 8px;
+  padding: 8px 12px;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.secondary-btn:hover:not(:disabled) {
+  background: var(--framer-color-bg-tertiary);
+}
+
+.secondary-btn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.progress-box {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  background: var(--framer-color-bg-secondary);
+  border-radius: 8px;
+  padding: 10px;
+}
+
+.progress-track {
+  width: 100%;
+  height: 5px;
+  background: var(--framer-color-bg-tertiary);
+  border-radius: 99px;
+  overflow: hidden;
+}
+
+.progress-fill {
   height: 100%;
-  gap: 15px;
+  background: var(--framer-color-tint);
+  transition: width 150ms ease;
+}
+
+.muted-text {
+  font-size: 11px;
+  color: var(--framer-color-text-secondary);
+  line-height: 1.4;
+}
+
+.link-pill {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 7px 10px;
+  border-radius: 7px;
+  background: var(--framer-color-tint);
+  color: #fff;
+  font-weight: 600;
+  text-decoration: none;
+  font-size: 12px;
+}
+
+.summary-list {
+  margin: 0;
+  padding-left: 16px;
+  font-size: 11px;
+  color: var(--framer-color-text-secondary);
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.warning-box {
+  background: rgba(234, 179, 8, 0.14);
+  border: 1px solid rgba(234, 179, 8, 0.35);
+  border-radius: 8px;
+  padding: 8px 10px;
+  font-size: 11px;
+  color: var(--framer-color-text);
+  max-height: 90px;
+  overflow-y: auto;
 }

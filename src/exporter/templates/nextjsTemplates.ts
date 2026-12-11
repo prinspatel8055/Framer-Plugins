@@ -1980,11 +1980,13 @@ export function FramerPublishedPage({ page }: { page: RenderedPageData }) {
   const [mobileLinks, setMobileLinks] = useState<NavMenuItem[]>([])
   const [desktopDropdown, setDesktopDropdown] = useState<DropdownMenuState | null>(null)
   const [categoryDropdown, setCategoryDropdown] = useState<DropdownMenuState | null>(null)
+  const [whatsappMenu, setWhatsappMenu] = useState<DropdownMenuState | null>(null)
 
   useEffect(() => {
     setMobileMenuOpen(false)
     setDesktopDropdown(null)
     setCategoryDropdown(null)
+    setWhatsappMenu(null)
   }, [page.routePath])
 
   useEffect(() => {
@@ -2354,7 +2356,12 @@ export function FramerPublishedPage({ page }: { page: RenderedPageData }) {
         if (typeof ul.animate === "function") {
           activeAnim = ul.animate(
             [{ transform: fromTransform }, { transform: toTransform }],
-            { duration: durationMs, iterations: Infinity, easing: "linear" },
+            {
+              duration: durationMs,
+              iterations: Infinity,
+              easing: "linear",
+              delay: isRightDir ? -Math.round(durationMs * 0.42) : 0,
+            },
           )
         }
       }
@@ -2791,6 +2798,56 @@ export function FramerPublishedPage({ page }: { page: RenderedPageData }) {
       })
     }
 
+    // 10. Activate multi-number WhatsApp chooser when a WhatsApp anchor carries [data-whatsapp-numbers]
+    const waLinks = Array.from(root.querySelectorAll("a[data-whatsapp-numbers]")) as HTMLAnchorElement[]
+    if (waLinks.length > 0) {
+      for (const wa of waLinks) {
+        const rawSpec = wa.getAttribute("data-whatsapp-numbers") || ""
+        const waItems: NavMenuItem[] = rawSpec
+          .split(",")
+          .map((part) => {
+            const [num, label] = part.split(":")
+            const cleanNum = (num || "").replace(/[^0-9]/g, "")
+            if (!cleanNum) return null
+            return {
+              label: "WhatsApp " + (label || "+" + cleanNum).trim(),
+              href: "https://wa.me/" + cleanNum,
+              external: true,
+            }
+          })
+          .filter(Boolean) as NavMenuItem[]
+
+        if (waItems.length <= 1) continue
+        const onWaClick = (e: Event) => {
+          e.preventDefault()
+          e.stopPropagation()
+          const rect = wa.getBoundingClientRect()
+          const menuWidth = 240
+          setWhatsappMenu((prev) =>
+            prev
+              ? null
+              : {
+                  title: "WhatsApp",
+                  left: Math.max(12, Math.min(rect.left, window.innerWidth - menuWidth - 12)),
+                  top: Math.max(12, rect.top - (waItems.length * 44 + 28)),
+                  width: menuWidth,
+                  items: waItems,
+                },
+          )
+        }
+        wa.addEventListener("click", onWaClick)
+        cleanups.push(() => wa.removeEventListener("click", onWaClick))
+      }
+
+      const closeWa = (e: Event) => {
+        const tgt = e.target as HTMLElement | null
+        if (tgt?.closest("a[data-whatsapp-numbers]") || tgt?.closest('[data-whatsapp-menu="true"]')) return
+        setWhatsappMenu(null)
+      }
+      document.addEventListener("click", closeWa)
+      cleanups.push(() => document.removeEventListener("click", closeWa))
+    }
+
     return () => {
       cleanups.forEach((fn) => fn())
     }
@@ -2900,6 +2957,51 @@ export function FramerPublishedPage({ page }: { page: RenderedPageData }) {
             >
               {item.label}
             </button>
+          ))}
+        </div>
+      )}
+
+      {whatsappMenu && (
+        <div
+          role="menu"
+          aria-label="WhatsApp contacts"
+          data-whatsapp-menu="true"
+          style={{
+            position: "fixed",
+            top: whatsappMenu.top,
+            left: whatsappMenu.left,
+            width: whatsappMenu.width || 240,
+            zIndex: 9998,
+            backgroundColor: "#ffffff",
+            borderRadius: 14,
+            border: "1px solid rgba(15, 23, 42, 0.08)",
+            boxShadow: "0 18px 44px rgba(15, 23, 42, 0.16)",
+            padding: 8,
+            display: "flex",
+            flexDirection: "column",
+            gap: 4,
+          }}
+        >
+          {whatsappMenu.items.map((item) => (
+            <a
+              key={item.href}
+              href={item.href}
+              target="_blank"
+              rel="noopener noreferrer"
+              role="menuitem"
+              onClick={() => setWhatsappMenu(null)}
+              style={{
+                display: "block",
+                padding: "9px 12px",
+                borderRadius: 9,
+                fontWeight: 600,
+                color: "#09090b",
+                textDecoration: "none",
+                fontSize: 14,
+              }}
+            >
+              {item.label}
+            </a>
           ))}
         </div>
       )}

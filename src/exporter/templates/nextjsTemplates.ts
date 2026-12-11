@@ -2854,7 +2854,7 @@ export function FramerPublishedPage({ page }: { page: RenderedPageData }) {
   }, [router, page.routePath, page.counters])
 
   return (
-    <div ref={containerRef} data-framer-exported-route={page.routePath}>
+    <div ref={containerRef} suppressHydrationWarning data-framer-exported-route={page.routePath}>
       <StaticHtml html={page.bodyHtml} />
       {page.svgTemplatesHtml && <StaticHtml html={page.svgTemplatesHtml} />}
 

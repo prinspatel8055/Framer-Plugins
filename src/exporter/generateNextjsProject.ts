@@ -365,11 +365,11 @@ export default function RootLayout({
   children: React.ReactNode
 }>) {
   return (
-    <html lang=${JSON.stringify(project.locales.defaultLocale?.code ?? "en")}>
+    <html lang=${JSON.stringify(project.locales.defaultLocale?.code ?? "en")} suppressHydrationWarning>
       <head>
         ${googleFontsUrl ? `<link rel="stylesheet" href=${JSON.stringify(googleFontsUrl)} />` : ""}
       </head>
-      <body>{children}</body>
+      <body suppressHydrationWarning>{children}</body>
     </html>
   )
 }

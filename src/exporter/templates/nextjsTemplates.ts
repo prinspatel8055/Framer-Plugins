@@ -2404,7 +2404,7 @@ export function FramerPublishedPage({ page }: { page: RenderedPageData }) {
       })
       ul.style.display = "flex"
       ul.style.flexDirection = "row"
-      ul.style.overflowX = "hidden"
+      ul.style.overflow = "hidden"
       ul.style.scrollBehavior = "smooth"
 
       let index = 0
